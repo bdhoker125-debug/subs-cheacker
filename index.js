@@ -1,7 +1,6 @@
 const { Client, Events, GatewayIntentBits, REST, Routes, SlashCommandBuilder } = require('discord.js');
 const Tesseract = require('tesseract.js');
 const sharp = require('sharp');
-const fetch = require('node-fetch');
 const fs = require('fs');
 const config = require("./config.js");
 
@@ -19,7 +18,17 @@ const role_id = config.role_id || null;
 const keywords = config.keywords || null;
 const save_data = config.save_data || 'false';
 
+// 🔥 Railway keep alive (IMPORTANT)
+const express = require("express");
+const app = express();
 
+app.get("/", (req, res) => {
+    res.send("Bot is running!");
+});
+
+app.listen(3000, () => {
+    console.log("Web server running");
+});
 
 // Creating a Client
 const client = new Client({
@@ -60,8 +69,6 @@ client.once(Events.ClientReady, async readyClient => {
     }
 });
 
-
-
 // Check if a user is already verified
 const isUserVerified = (userId) => {
     if (!fs.existsSync('subscriber.json')) return false;
@@ -70,11 +77,9 @@ const isUserVerified = (userId) => {
     return subscribers.some(subscriber => subscriber.id === userId);
 };
 
-
-
 // Command handling
 client.on(Events.InteractionCreate, async interaction => {
-    if (!interaction.isCommand()) return;
+    if (!interaction.isChatInputCommand()) return; // ✅ FIXED
 
     const { commandName } = interaction;
 
@@ -87,7 +92,6 @@ client.on(Events.InteractionCreate, async interaction => {
             return;
         }
 
-        // Check if the user is already verified
         if (isUserVerified(member.user.id)) {
             await interaction.followUp({ content: 'You are already verified.', ephemeral: true });
             return;
@@ -100,7 +104,6 @@ client.on(Events.InteractionCreate, async interaction => {
             return;
         }
 
-        // Check the file extension
         const allowedExtensions = ['jpeg', 'png', 'webp', 'gif'];
         const url = new URL(image.url);
         const fileExtension = url.pathname.split('.').pop().toLowerCase();
@@ -112,43 +115,35 @@ client.on(Events.InteractionCreate, async interaction => {
             return;
         }
 
-        // Getting the Image
         try {
-            const response = await fetch(image.url);
+            const response = await fetch(image.url); // ✅ node-fetch remove, native fetch use
             const arrayBuffer = await response.arrayBuffer();
             const buffer = Buffer.from(arrayBuffer);
 
-            // Use sharp to preprocess the image
             const processedImage = await sharp(buffer)
                 .resize({ width: 1000 })
                 .toBuffer();
 
-            // Use Tesseract to extract text
             const { data: { text } } = await Tesseract.recognize(processedImage);
 
-            // Convert extracted text and channel name to lowercase for case-insensitive comparison
             const extractedTextLower = text.toLowerCase();
             const channelNameLower = config.channel_name.toLowerCase();
 
             console.log(`Extracted text: ${text}`);
 
-            // Initialize a flag for channel name match
             let containsChannelName = extractedTextLower.includes(channelNameLower);
 
-            // Check if any of the keywords are in the extracted text
             if (config.keywords) {
                 const keywordsArray = config.keywords.split(',').map(keyword => keyword.trim().toLowerCase());
                 containsChannelName = containsChannelName || keywordsArray.some(keyword => extractedTextLower.includes(keyword));
             }
 
-            // If a match is found
             if (containsChannelName) {
                 if (role_id) {
                     await member.roles.add(role_id);
                 }
                 await interaction.followUp({ content: `Thanks for subscribing to ${config.channel_name}`, ephemeral: true });
 
-                // Save user data if save_data is true
                 if (save_data === 'true') {
                     const userData = {
                         username: member.user.username,
@@ -177,12 +172,6 @@ client.on(Events.InteractionCreate, async interaction => {
     }
 });
 
-
 client.login(config.token).catch(err => {
     console.error('Failed to login:', err);
 });
-/*/* ALL CREDITS TO 
-/* https://www.youtube.com/@devuuu_xd (YOUTUBE)
-/* https://github.com/devuuuxd (GITHUB)
-/* MAKE SURE TO GIVE ME CREDITS 😼😼
-/*/
